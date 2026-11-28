@@ -99,6 +99,7 @@
   .split .lab { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-top: 8px; font-size: 13px; }
   .split .crit { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10.5px; color: var(--ink-3); margin-top: 4px; line-height: 1.4; overflow-wrap: anywhere; }
   .stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  .stat-grid.five { grid-template-columns: repeat(5, 1fr); }
   .stat .crit { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10.5px; color: var(--ink-3); margin-top: 4px; line-height: 1.4; overflow-wrap: anywhere; }
   .stat { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }
   .stat .k { font-size: 12px; color: var(--ink-2); display: flex; align-items: center; gap: 6px; }
@@ -167,10 +168,11 @@
   @media (max-width: 1100px) {
     .kpis { grid-template-columns: repeat(2, 1fr); }
     .succ { grid-template-columns: 1fr; gap: 16px; }
+    .stat-grid.five { grid-template-columns: repeat(3, 1fr); }
   }
   @media (max-width: 640px) {
     .wrap { padding: 16px; }
-    .kpis, .kpis.small, .stat-grid, .split .lab { grid-template-columns: 1fr; }
+    .kpis, .kpis.small, .stat-grid, .stat-grid.five, .split .lab { grid-template-columns: 1fr; }
     .kpi.hero .value { font-size: 36px; }
   }
 </style>
@@ -236,9 +238,10 @@
         </div>
         <div>
         <div class="branch-head"><div class="k"><span class="ico i-good"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 0114-5M20 12a8 8 0 01-14 5"/></svg></span>Channel change (BCS)</div><div class="crit">the BCS result decides the outcome</div></div>
-        <div class="stat-grid">
+        <div class="stat-grid five">
           <div class="stat" data-case="bcs_ok" role="button" tabindex="0"><div class="k"><span class="ico i-good"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg></span>Fully completed</div><div class="v"><span id="s-bcsok">—</span><small id="s-bcsok-of"></small></div><div class="crit">FULLY_COMPLETED · ticket completed + BCS succeeded</div></div>
           <div class="stat" data-case="bcs_failed" role="button" tabindex="0"><div class="k"><span class="ico i-serious"><svg viewBox="0 0 24 24"><path d="M12 7v6M12 17h.01"/></svg></span>BCS failed</div><div class="v"><span id="s-bcsfail">—</span><small>channel not changed · needs follow-up</small></div><div class="crit">BCS_FAILED · ticket completed, BCS failed</div></div>
+          <div class="stat" data-case="bcs_skipped" role="button" tabindex="0"><div class="k"><span class="ico i-out"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>BCS skipped</div><div class="v"><span id="s-bcsskipped">—</span><small>no command sent · channel unchanged</small></div><div class="crit">BCS_SKIPPED · ticket completed, BCS skipped by the router system</div></div>
           <div class="stat" data-case="bcs_pending" role="button" tabindex="0"><div class="k"><span class="ico i-warn"><svg viewBox="0 0 24 24"><path d="M12 7v5l3 3"/></svg></span>BCS pending</div><div class="v"><span id="s-bcspending">—</span><small>job queued, no result yet</small></div><div class="crit">BCS_PENDING · ticket completed, BCS result not in yet</div></div>
           <div class="stat" data-case="bcs_not_sent" role="button" tabindex="0"><div class="k"><span class="ico i-out"><svg viewBox="0 0 24 24"><path d="M6 6l12 12"/></svg></span>BCS not sent</div><div class="v"><span id="s-bcsnotsent">—</span><small>no BCS job was created</small></div><div class="crit">BCS_NOT_SENT · ticket completed, BCS never sent</div></div>
         </div>
@@ -298,6 +301,7 @@
     kept_in_noc: ['Kept in NOC', 'TICKET_COMPLETED, left in the NOC queue for NOC to follow up · newest first'],
     bcs_ok: ['Fully completed', 'FULLY_COMPLETED: ticket completed and BCS succeeded · newest first'],
     bcs_failed: ['BCS failed', 'BCS_FAILED: ticket completed but the channel was not changed · needs follow-up · newest first'],
+    bcs_skipped: ['BCS skipped', 'BCS_SKIPPED: ticket completed, the router system (Peppermint) skipped the job, so the channel was not changed · newest first'],
     bcs_pending: ['BCS pending', 'BCS_PENDING: ticket completed, BCS job queued at the router system (Peppermint), result not in yet · newest first'],
     bcs_not_sent: ['BCS not sent', 'BCS_NOT_SENT: ticket completed, no BCS job was ever created · newest first'],
     not_eligible: ['Not eligible', 'Workflow gate failed · reason shows which check · newest first'],
@@ -355,6 +359,7 @@
     set('s-bcsok', String(s.success.bcs_ok));
     set('s-bcsok-of', `of ${s.success.remote_resolved} remote resolved`);
     set('s-bcsfail', String(s.success.bcs_failed));
+    set('s-bcsskipped', String(s.success.bcs_skipped));
     set('s-bcspending', String(s.success.bcs_pending));
     set('s-bcsnotsent', String(s.success.bcs_not_sent));
 
@@ -397,6 +402,7 @@
       : it.is_bcs_success === null
         ? (it.bcs_job_id ? '<span class="muted">pending</span>' : '<span class="muted">not sent</span>')
       : it.is_bcs_success ? `<span class="ok">ok</span>${channel}`
+      : /^Skipped/.test(it.bcs_status_message || '') ? `<span class="muted">skipped</span>${it.bcs_status_message !== 'Skipped' ? `<span class="bcs-msg">${esc(it.bcs_status_message)}</span>` : ''}`
       : `<span class="bad">failed</span>${channel}${it.bcs_status_message ? `<span class="bcs-msg">${esc(it.bcs_status_message)}</span>` : ''}`;
     const http = it.http_status !== null ? `<span class="http">HTTP ${esc(it.http_status)}</span>` : '';
     const reason = http || it.reason ? `${http}${esc(it.reason)}` : '<span class="muted">—</span>';

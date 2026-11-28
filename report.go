@@ -103,6 +103,8 @@ type SummaryResponse struct {
 		KeptInNOC   int `json:"kept_in_noc"`
 		BCSOK       int `json:"bcs_ok"`
 		BCSFailed   int `json:"bcs_failed"`
+		// BCSSkipped: Peppermint skipped the job (no command sent).
+		BCSSkipped int `json:"bcs_skipped"`
 		// BCSPending: BCS job queued, result not in yet (webhook / poll).
 		BCSPending int `json:"bcs_pending"`
 		// BCSNotSent: remote resolved, but BCS was never sent.
@@ -153,7 +155,7 @@ func newSummaryResponse(w Window, s Summary) SummaryResponse {
 	r.Success.NoBCSNeeded = s.NotRemoteResolved
 	r.Success.Transferred = s.NotRemoteResolved - s.KeptInNOC
 	r.Success.BCSOK, r.Success.BCSFailed, r.Success.BCSPending = s.BCSOK, s.BCSFailed, s.BCSPending
-	r.Success.BCSNotSent = s.BCSNotSent
+	r.Success.BCSNotSent, r.Success.BCSSkipped = s.BCSNotSent, s.BCSSkipped
 
 	r.ValidationFailed.API400, r.ValidationFailed.RTUtil = s.ValidationAPI400, s.ValidationRTUtil
 	r.ValidationFailed.Total = s.ValidationAPI400 + s.ValidationRTUtil
@@ -323,6 +325,8 @@ func caseTotal(r SummaryResponse, c Case) int {
 		return r.Success.BCSOK
 	case CaseBCSFailed:
 		return r.Success.BCSFailed
+	case CaseBCSSkipped:
+		return r.Success.BCSSkipped
 	case CaseBCSPending:
 		return r.Success.BCSPending
 	case CaseBCSNotSent:

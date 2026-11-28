@@ -38,7 +38,13 @@ const (
 	condKeptInNOC   = condNotRemote + ` AND ` + condInNOC
 	condTransferred = condNotRemote + ` AND NOT COALESCE(` + condInNOC + `, FALSE)`
 	condBCSOK       = condRemote + ` AND pr.is_bcs_success = 1`
-	condBCSFailed   = condRemote + ` AND pr.is_bcs_success = 0`
+	// A skipped BCS job (no command sent) also has is_bcs_success = 0, as the
+	// channel is unchanged; noc_automation records its bcs_status_message as
+	// "Skipped" or "Skipped (<reason>)" (helpers.BCSSkippedPrefix). AC42
+	// counts it apart from a failure.
+	condBCSSkippedMsg = `COALESCE(pr.bcs_status_message, '') LIKE 'Skipped%'`
+	condBCSFailed     = condRemote + ` AND pr.is_bcs_success = 0 AND NOT ` + condBCSSkippedMsg
+	condBCSSkipped    = condRemote + ` AND pr.is_bcs_success = 0 AND ` + condBCSSkippedMsg
 	// BCS job queued at Peppermint (rtutil stored its job_id) with no result
 	// yet: the webhook or rt-external-api's status poll fills it in later.
 	condBCSPending = condRemote + ` AND COALESCE(pr.ref_bcs_process_id, '') <> '' AND pr.is_bcs_success IS NULL`
@@ -114,6 +120,7 @@ type Summary struct {
 	KeptInNOC         int `json:"kept_in_noc"`
 	BCSOK             int `json:"bcs_ok"`
 	BCSFailed         int `json:"bcs_failed"`
+	BCSSkipped        int `json:"bcs_skipped"`
 	BCSPending        int `json:"bcs_pending"`
 	BCSNotSent        int `json:"bcs_not_sent"`
 	Finished          int `json:"finished"`
@@ -158,6 +165,7 @@ SELECT
   COALESCE(SUM(` + condKeptInNOC + `), 0) AS kept_in_noc,
   COALESCE(SUM(` + condBCSOK + `), 0) AS bcs_ok,
   COALESCE(SUM(` + condBCSFailed + `), 0) AS bcs_failed,
+  COALESCE(SUM(` + condBCSSkipped + `), 0) AS bcs_skipped,
   COALESCE(SUM(` + condBCSPending + `), 0) AS bcs_pending,
   COALESCE(SUM(` + condBCSNotSent + `), 0) AS bcs_not_sent,
   COALESCE(SUM(pr.current_state IN (` + finishedStates + `)), 0) AS finished,
@@ -179,7 +187,7 @@ func querySummary(ctx context.Context, q querier, w Window) (Summary, error) {
 	var r Summary
 	err := q.QueryRowContext(withSQLTitle(ctx, "summary"), summaryQuery, w.StuckBefore, w.NOCQueue, w.NOCQueue, w.Start, w.End, w.Start, w.End).Scan(
 		&r.Received, &r.NotEligible, &r.InProgress, &r.Retrying, &r.Stuck,
-		&r.Success, &r.RemoteResolved, &r.NotRemoteResolved, &r.KeptInNOC, &r.BCSOK, &r.BCSFailed, &r.BCSPending, &r.BCSNotSent, &r.Finished,
+		&r.Success, &r.RemoteResolved, &r.NotRemoteResolved, &r.KeptInNOC, &r.BCSOK, &r.BCSFailed, &r.BCSSkipped, &r.BCSPending, &r.BCSNotSent, &r.Finished,
 		&r.ValidationAPI400, &r.ValidationRTUtil,
 		&r.APIError409, &r.APIErrorOther, &r.APIUnreachable,
 		&r.FailedPermanent, &r.CPENotFound, &r.RTUpdateFailed,
@@ -348,6 +356,7 @@ const (
 	CaseKeptInNOC      Case = "kept_in_noc"
 	CaseBCSOK          Case = "bcs_ok"
 	CaseBCSFailed      Case = "bcs_failed"
+	CaseBCSSkipped     Case = "bcs_skipped"
 	CaseBCSPending     Case = "bcs_pending"
 	CaseBCSNotSent     Case = "bcs_not_sent"
 	CaseNotEligible    Case = "not_eligible"
@@ -368,6 +377,7 @@ var caseCond = map[Case]struct {
 	CaseKeptInNOC:      {sql: condKeptInNOC, inNOC: true},
 	CaseBCSOK:          {sql: condBCSOK},
 	CaseBCSFailed:      {sql: condBCSFailed},
+	CaseBCSSkipped:     {sql: condBCSSkipped},
 	CaseBCSPending:     {sql: condBCSPending},
 	CaseBCSNotSent:     {sql: condBCSNotSent},
 	CaseNotEligible:    {sql: condNotEligible},
